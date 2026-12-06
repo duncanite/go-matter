@@ -20,6 +20,8 @@ var errFuse = errors.New("a fuse")
 func far(t *testing.T, source matter.Source, name string, so func(matter.Device) bool) matter.Device {
 	t.Helper()
 
+	var held []matter.Device
+
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		devices, err := source.Devices(t.Context())
 		if err != nil {
@@ -31,9 +33,18 @@ func far(t *testing.T, source matter.Source, name string, so func(matter.Device)
 				return devices[index]
 			}
 		}
+
+		held = devices
 	}
 
-	t.Fatalf("%s never crossed as expected", name)
+	// What the far side holds instead tells a change that never came from
+	// one that came as something else.
+	for index := range held {
+		t.Logf("the far side holds %q: %q, a %v, unreachable %t",
+			held[index].ID, held[index].Name, held[index].Kind, held[index].Unreachable)
+	}
+
+	t.Fatalf("%s never crossed as expected: the far side holds %d devices", name, len(held))
 
 	return matter.Device{}
 }
