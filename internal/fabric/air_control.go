@@ -16,16 +16,17 @@ import (
 	temperaturedef "thingfabric.dev/go-fabric/cluster/spec/temperaturemeasurement"
 	thermostatdef "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/duncanite/go-matter"
 )
 
 // The device types an air purifier is composed with.
 const (
-	typeAirQualitySensor  uint32 = 0x002C
-	typeThermostat        uint32 = 0x0301
-	typeTemperatureSensor uint32 = 0x0302
-	typeHumiditySensor    uint32 = 0x0307
+	typeAirQualitySensor  datatype.DeviceTypeID = 0x002C
+	typeThermostat        datatype.DeviceTypeID = 0x0301
+	typeTemperatureSensor datatype.DeviceTypeID = 0x0302
+	typeHumiditySensor    datatype.DeviceTypeID = 0x0307
 )
 
 // air is what an air purifier has beside its fan: its filters, on its

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	fabricbridge "thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/mdns"
 )
 
@@ -150,6 +151,28 @@ func (a *announcer) Active() []mdns.Service {
 	return active
 }
 
+// Enabled is mdns.Advertiser's: what is announced through this is on
+// the network.
+func (*announcer) Enabled() bool { return true }
+
+// TriggerReannounce is mdns.Advertiser's. When a service is said again
+// is its lender's to decide, as is seeing a link change: the bridge
+// announces what is new or has changed, and no more.
+func (*announcer) TriggerReannounce(context.Context) {}
+
+// ServiceConnected is mdns.Advertiser's: see TriggerReannounce.
+func (*announcer) ServiceConnected(string, string) {}
+
+// ServiceDisconnected is mdns.Advertiser's: see TriggerReannounce.
+func (*announcer) ServiceDisconnected(string, string) {}
+
+// ServiceRetransmission is mdns.Advertiser's: see TriggerReannounce.
+func (*announcer) ServiceRetransmission(string, string) {}
+
+// Err is mdns.Advertiser's. A refused announcement is returned where
+// it is made; nothing here stops for good.
+func (*announcer) Err() error { return nil }
+
 // Close is mdns.Advertiser's: a node closes its advertiser when it
 // stops. What this bridge announced is withdrawn, and what it was lent
 // is left as it is, since it is not the bridge's to close.
@@ -189,7 +212,7 @@ var _ fabricbridge.OperationalResolver = resolver{}
 
 // ResolveOperational is fabricbridge.OperationalResolver's.
 func (r resolver) ResolveOperational(
-	ctx context.Context, compressedFabricID [8]byte, nodeID uint64,
+	ctx context.Context, compressedFabricID [8]byte, nodeID datatype.NodeID,
 ) ([]*net.UDPAddr, error) {
 	name := fmt.Sprintf("%X-%016X", compressedFabricID[:], nodeID)
 

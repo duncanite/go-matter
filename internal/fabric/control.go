@@ -31,6 +31,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/controller/dcl/snapshot"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 
 	"github.com/duncanite/go-matter"
@@ -38,19 +39,19 @@ import (
 
 // The device types the vocabulary has a word for.
 const (
-	typeOnOffLight      uint32 = 0x0100
-	typeDimmableLight   uint32 = 0x0101
-	typeColorTempLight  uint32 = 0x010C
-	typeExtendedColor   uint32 = 0x010D
-	typeOnOffPlug       uint32 = 0x010A
-	typeDimmablePlug    uint32 = 0x010B
-	typeGenericSwitch   uint32 = 0x000F
-	typeFan             uint32 = 0x002B
-	typeAirPurifier     uint32 = 0x002D
-	controllerStateFile        = "controller.db"
-	maxTransition              = math.MaxUint16 * tenth
-	seeding                    = 30 * time.Second
-	closing                    = 10 * time.Second
+	typeOnOffLight      datatype.DeviceTypeID = 0x0100
+	typeDimmableLight   datatype.DeviceTypeID = 0x0101
+	typeColorTempLight  datatype.DeviceTypeID = 0x010C
+	typeExtendedColor   datatype.DeviceTypeID = 0x010D
+	typeOnOffPlug       datatype.DeviceTypeID = 0x010A
+	typeDimmablePlug    datatype.DeviceTypeID = 0x010B
+	typeGenericSwitch   datatype.DeviceTypeID = 0x000F
+	typeFan             datatype.DeviceTypeID = 0x002B
+	typeAirPurifier     datatype.DeviceTypeID = 0x002D
+	controllerStateFile                       = "controller.db"
+	maxTransition                             = math.MaxUint16 * tenth
+	seeding                                   = 30 * time.Second
+	closing                                   = 10 * time.Second
 )
 
 // Trust is whose devices a controller commissions.
@@ -154,28 +155,25 @@ func OpenController(ctx context.Context, name, dir string, trust Trust) (*Contro
 func NewController(ctx context.Context, cfg controller.Config, trust Trust) (*Controller, error) {
 	made := &Controller{trust: trust, gone: map[uint64]chan struct{}{}, unpaired: map[uint64]bool{}}
 
-	// A hook can run before New has returned, from inside it, for a node
-	// the controller already held: it finds no controller and returns.
-	// Every node is followed once New is back.
-	cfg.HooksFor = func(local string) client.Hooks { //nolint:contextcheck // a node's hooks have no context to pass
-		follow := func() { made.follow(local) }
-
-		return client.Hooks{
-			Seeded:                 follow,
-			Changed:                follow,
-			ConnectionStateChanged: func(client.ConnectionState) { follow() },
-			Event: func(endpoint uint16, cluster, event uint32, _ client.EventData, _ any) {
-				made.heard(local, endpoint, cluster, event)
-			},
-		}
-	}
-
 	over, err := controller.New(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("making the controller: %w", err)
 	}
 
 	made.over.Store(over)
+
+	// What a node says is heard from here on, and not what it said while
+	// New loaded it: every node is followed once below, after this.
+	//nolint:contextcheck // a node's observers are given no context to pass
+	follow := func(held *client.Node) { made.follow(held.ID()) }
+	registry := over.Registry()
+
+	registry.OnNodeSeeded(follow)
+	registry.OnNodeChanged(follow)
+	registry.OnNodeConnectionStateChanged(func(held *client.Node, _ client.ConnectionState) { follow(held) })
+	registry.OnNodeEvent(func(held *client.Node, event client.RecordedEvent) {
+		made.heard(held.ID(), event.Path.Endpoint, event.Path.Cluster, event.Path.Event)
+	})
 
 	for _, held := range over.Nodes() {
 		made.follow(held.ID()) //nolint:contextcheck // as from a node's hook, which has none
@@ -331,7 +329,7 @@ func onlyForTests(findings []attestation.Finding) (proceed bool, reason string, 
 func NodeID(held *client.Node) uint64 {
 	address, _ := held.PeerAddress()
 
-	return address.NodeID
+	return uint64(address.NodeID)
 }
 
 // Described is what a node says of itself.
@@ -853,7 +851,10 @@ func (c *Controller) fan(held *client.Node, endpoint *client.Endpoint, device ma
 	return fan
 }
 
-func (c *Controller) setFanMode(held *client.Node, endpoint uint16) func(context.Context, matter.FanMode) error {
+func (c *Controller) setFanMode(
+	held *client.Node,
+	endpoint datatype.EndpointNumber,
+) func(context.Context, matter.FanMode) error {
 	return func(ctx context.Context, mode matter.FanMode) error {
 		wanted := fancontroldef.FanModeHigh
 
@@ -874,7 +875,7 @@ func (c *Controller) setFanMode(held *client.Node, endpoint uint16) func(context
 // setFanSpeed writes a speed as one of the fan's steps when it has them,
 // which the other side reads back exactly, and as a percent otherwise.
 func (c *Controller) setFanSpeed(
-	held *client.Node, endpoint uint16, steps int,
+	held *client.Node, endpoint datatype.EndpointNumber, steps int,
 ) func(context.Context, matter.Level) error {
 	return func(ctx context.Context, speed matter.Level) error {
 		if !(speed > 0 && speed <= 1) {
@@ -896,7 +897,7 @@ func (c *Controller) setFanSpeed(
 // it: a fan may have other bits there, which a write of the one alone
 // would clear.
 func (c *Controller) setFanFlag(
-	held *client.Node, endpoint *client.Endpoint, attribute uint32, bit uint8,
+	held *client.Node, endpoint *client.Endpoint, attribute datatype.AttributeID, bit uint8,
 ) func(context.Context, bool) error {
 	return func(ctx context.Context, on bool) error {
 		said, _ := fancontroldef.StateFrom(endpoint.Cluster(fancontroldef.ClusterID))
@@ -914,7 +915,7 @@ func (c *Controller) setFanFlag(
 	}
 }
 
-func (c *Controller) setOn(held *client.Node, endpoint uint16) func(context.Context, bool) error {
+func (c *Controller) setOn(held *client.Node, endpoint datatype.EndpointNumber) func(context.Context, bool) error {
 	return func(ctx context.Context, on bool) error {
 		if on {
 			return c.invoke(ctx, held, endpoint, onoffdef.ClusterID, onoffdef.CmdOn, onoffdef.OnRequest{})
@@ -926,7 +927,7 @@ func (c *Controller) setOn(held *client.Node, endpoint uint16) func(context.Cont
 
 func (c *Controller) setLevel(
 	held *client.Node,
-	endpoint uint16,
+	endpoint datatype.EndpointNumber,
 ) func(context.Context, matter.Level, time.Duration) error {
 	return func(ctx context.Context, level matter.Level, over time.Duration) error {
 		if !(level > 0 && level <= 1) || over < 0 || over > maxTransition || over%tenth != 0 {
@@ -941,7 +942,10 @@ func (c *Controller) setLevel(
 	}
 }
 
-func (c *Controller) move(held *client.Node, endpoint uint16) func(context.Context, matter.Direction) error {
+func (c *Controller) move(
+	held *client.Node,
+	endpoint datatype.EndpointNumber,
+) func(context.Context, matter.Direction) error {
 	return func(ctx context.Context, direction matter.Direction) error {
 		request := levelcontroldef.MoveWithOnOffRequest{Rate: spec.NullOf[uint8]()}
 
@@ -958,7 +962,7 @@ func (c *Controller) move(held *client.Node, endpoint uint16) func(context.Conte
 	}
 }
 
-func (c *Controller) stop(held *client.Node, endpoint uint16) func(context.Context) error {
+func (c *Controller) stop(held *client.Node, endpoint datatype.EndpointNumber) func(context.Context) error {
 	return func(ctx context.Context) error {
 		return c.invoke(ctx, held, endpoint, levelcontroldef.ClusterID, levelcontroldef.CmdStopWithOnOff,
 			levelcontroldef.StopWithOnOffRequest{})
@@ -967,7 +971,12 @@ func (c *Controller) stop(held *client.Node, endpoint uint16) func(context.Conte
 
 // invoke sends a command and gives its answer as the vocabulary's error.
 func (c *Controller) invoke(
-	ctx context.Context, held *client.Node, endpoint uint16, cluster, command uint32, fields spec.Encodable,
+	ctx context.Context,
+	held *client.Node,
+	endpoint datatype.EndpointNumber,
+	cluster datatype.ClusterID,
+	command datatype.CommandID,
+	fields spec.Encodable,
 ) error {
 	_, leave, err := c.enter()
 	if err != nil {
@@ -983,7 +992,11 @@ func (c *Controller) invoke(
 
 // writeFan writes one attribute of a fan.
 func (c *Controller) writeFan(
-	ctx context.Context, held *client.Node, endpoint uint16, attribute uint32, value spec.Encodable,
+	ctx context.Context,
+	held *client.Node,
+	endpoint datatype.EndpointNumber,
+	attribute datatype.AttributeID,
+	value spec.Encodable,
 ) error {
 	return c.write(ctx, held, endpoint, fancontroldef.ClusterID, attribute, value)
 }
@@ -991,7 +1004,12 @@ func (c *Controller) writeFan(
 // write writes one attribute and gives its answer as the vocabulary's
 // error.
 func (c *Controller) write(
-	ctx context.Context, held *client.Node, endpoint uint16, cluster, attribute uint32, value spec.Encodable,
+	ctx context.Context,
+	held *client.Node,
+	endpoint datatype.EndpointNumber,
+	cluster datatype.ClusterID,
+	attribute datatype.AttributeID,
+	value spec.Encodable,
 ) error {
 	_, leave, err := c.enter()
 	if err != nil {
@@ -1046,7 +1064,12 @@ func answered(err error) error {
 }
 
 // heard is an event of a node: a switch going down or coming up.
-func (c *Controller) heard(local string, endpoint uint16, cluster, event uint32) {
+func (c *Controller) heard(
+	local string,
+	endpoint datatype.EndpointNumber,
+	cluster datatype.ClusterID,
+	event datatype.EventID,
+) {
 	if cluster != switchdef.ClusterID {
 		return
 	}

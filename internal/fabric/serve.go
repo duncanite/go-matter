@@ -254,7 +254,7 @@ func (s *Serving) add(ctx context.Context, described matter.Device) {
 
 	held := &served{device: described}
 
-	endpoints, err := held.build()
+	endpoints, err := held.build(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "a device is left out", "device", described.ID, "error", err)
 
@@ -306,11 +306,11 @@ func (s *Serving) remove(ctx context.Context, gone matter.ID) {
 }
 
 // build makes the endpoints a device is served as.
-func (h *served) build() ([]node.Endpoint, error) {
+func (h *served) build(ctx context.Context) ([]node.Endpoint, error) {
 	described := &h.device
 
 	if described.Kind == matter.Remote {
-		return h.buildButtons()
+		return h.buildButtons(ctx)
 	}
 
 	options := device.Options{
@@ -320,7 +320,7 @@ func (h *served) build() ([]node.Endpoint, error) {
 	}
 
 	if described.Kind == matter.Fan || described.Kind == matter.AirPurifier {
-		return h.buildFan(options)
+		return h.buildFan(ctx, options)
 	}
 
 	declared := []device.Declaration{
@@ -364,25 +364,25 @@ func (h *served) build() ([]node.Endpoint, error) {
 	case described.Kind == matter.Light && described.LevelControl != nil:
 		var light *device.DimmableLight
 
-		if light, err = device.NewDimmableLight(options, declared...); err == nil {
+		if light, err = device.NewDimmableLight(ctx, options, declared...); err == nil {
 			made, h.onOff, h.level = light.Device, light.OnOff(), light.LevelControl()
 		}
 	case described.Kind == matter.Light:
 		var light *device.OnOffLight
 
-		if light, err = device.NewOnOffLight(options, declared...); err == nil {
+		if light, err = device.NewOnOffLight(ctx, options, declared...); err == nil {
 			made, h.onOff = light.Device, light.OnOff()
 		}
 	case described.LevelControl != nil:
 		var plug *device.DimmablePlugInUnit
 
-		if plug, err = device.NewDimmablePlugInUnit(options, declared...); err == nil {
+		if plug, err = device.NewDimmablePlugInUnit(ctx, options, declared...); err == nil {
 			made, h.onOff, h.level = plug.Device, plug.OnOff(), plug.LevelControl()
 		}
 	default:
 		var plug *device.OnOffPlugInUnit
 
-		if plug, err = device.NewOnOffPlugInUnit(options, declared...); err == nil {
+		if plug, err = device.NewOnOffPlugInUnit(ctx, options, declared...); err == nil {
 			made, h.onOff = plug.Device, plug.OnOff()
 		}
 	}
@@ -413,7 +413,7 @@ func (h *served) room() []device.Declaration {
 // are Matter's off, high and auto: on is high, since which of low,
 // medium and high a speed is would be this module's to make up, and the
 // speed itself is said beside it.
-func (h *served) buildFan(options device.Options) ([]node.Endpoint, error) {
+func (h *served) buildFan(ctx context.Context, options device.Options) ([]node.Endpoint, error) {
 	fan := h.device.FanControl
 	features := fancontroldef.FeatureAuto
 	sequence := fancontroldef.FanModeSequenceOffHighAuto
@@ -451,13 +451,13 @@ func (h *served) buildFan(options device.Options) ([]node.Endpoint, error) {
 	if h.device.Kind == matter.AirPurifier {
 		var purifier *device.AirPurifier
 
-		if purifier, err = device.NewAirPurifier(options, declared...); err == nil {
-			made, err = purifier.Device, h.compose(purifier)
+		if purifier, err = device.NewAirPurifier(ctx, options, declared...); err == nil {
+			made, err = purifier.Device, h.compose(ctx, purifier)
 		}
 	} else {
 		var blower *device.Fan
 
-		if blower, err = device.NewFan(options, declared...); err == nil {
+		if blower, err = device.NewFan(ctx, options, declared...); err == nil {
 			made = blower.Device
 		}
 	}
@@ -476,7 +476,7 @@ func (h *served) buildFan(options device.Options) ([]node.Endpoint, error) {
 // for each button, named by the remote and the button. The switch itself
 // makes of down and up the long and the repeated presses Matter has
 // events for.
-func (h *served) buildButtons() ([]node.Endpoint, error) {
+func (h *served) buildButtons(ctx context.Context) ([]node.Endpoint, error) {
 	described := &h.device
 	endpoints := make([]node.Endpoint, 0, len(described.Buttons))
 	positions, presses := buttonPositions, buttonPresses
@@ -488,7 +488,7 @@ func (h *served) buildButtons() ([]node.Endpoint, error) {
 			Vendor:    cut(described.Vendor, nameBytes),
 		}
 
-		made, err := device.NewGenericSwitch(options, switchdef.Declare{
+		made, err := device.NewGenericSwitch(ctx, options, switchdef.Declare{
 			Features: switchdef.FeatureMomentarySwitch | switchdef.FeatureMomentarySwitchRelease |
 				switchdef.FeatureMomentarySwitchLongPress | switchdef.FeatureMomentarySwitchMultiPress,
 			Initial: switchdef.Patch{NumberOfPositions: &positions, MultiPressMax: &presses},
