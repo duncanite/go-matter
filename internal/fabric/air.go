@@ -14,6 +14,7 @@ import (
 	temperaturedef "thingfabric.dev/go-fabric/cluster/spec/temperaturemeasurement"
 	thermostatdef "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
 
 	"github.com/duncanite/go-matter"
@@ -104,13 +105,13 @@ func conditionOf(filter matter.Filter) (left *uint8, due, down uint8) {
 // parts of its endpoint, as Matter composes one: a temperature sensor, a
 // humidity sensor, an air quality sensor and a thermostat that only
 // heats, each for a device that has it.
-func (h *served) compose(purifier *device.AirPurifier) error {
+func (h *served) compose(ctx context.Context, purifier *device.AirPurifier) error {
 	h.air.hepa, h.air.carbon = purifier.HepaFilterMonitoring(), purifier.ActivatedCarbonFilterMonitoring()
 
-	parts := []func() (*device.Device, error){h.thermometer, h.hygrometer, h.sniffer, h.heater}
+	parts := []func(context.Context) (*device.Device, error){h.thermometer, h.hygrometer, h.sniffer, h.heater}
 
 	for _, build := range parts {
-		part, err := build()
+		part, err := build(ctx)
 		if err != nil {
 			return err
 		}
@@ -133,14 +134,14 @@ func (h *served) part(name string) device.Options {
 }
 
 // thermometer is the device's temperature sensor.
-func (h *served) thermometer() (*device.Device, error) {
+func (h *served) thermometer(ctx context.Context) (*device.Device, error) {
 	reads := h.device.Temperature
 	if reads == nil {
 		return nil, nil //nolint:nilnil // a device with no temperature has no such part, and that is no error
 	}
 
 	made, err := device.NewTemperatureSensor(
-		h.part("temperature"),
+		ctx, h.part("temperature"),
 		temperaturedef.Declare{Initial: temperatureOf(reads.Celsius)},
 	)
 	if err != nil {
@@ -156,7 +157,7 @@ func (h *served) thermometer() (*device.Device, error) {
 // is not known.
 func temperatureOf(celsius *float64) temperaturedef.Patch {
 	if celsius == nil {
-		return temperaturedef.Patch{Null: []uint32{temperaturedef.AttrMeasuredValue}}
+		return temperaturedef.Patch{Null: []datatype.AttributeID{temperaturedef.AttrMeasuredValue}}
 	}
 
 	measured := hundredth(*celsius)
@@ -165,13 +166,17 @@ func temperatureOf(celsius *float64) temperaturedef.Patch {
 }
 
 // hygrometer is the device's humidity sensor.
-func (h *served) hygrometer() (*device.Device, error) {
+func (h *served) hygrometer(ctx context.Context) (*device.Device, error) {
 	reads := h.device.Humidity
 	if reads == nil {
 		return nil, nil //nolint:nilnil // a device with no humidity has no such part, and that is no error
 	}
 
-	made, err := device.NewHumiditySensor(h.part("humidity"), humiditydef.Declare{Initial: humidityOf(reads.Percent)})
+	made, err := device.NewHumiditySensor(
+		ctx,
+		h.part("humidity"),
+		humiditydef.Declare{Initial: humidityOf(reads.Percent)},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("making its humidity sensor: %w", err)
 	}
@@ -184,7 +189,7 @@ func (h *served) hygrometer() (*device.Device, error) {
 // humidityOf is a humidity as its cluster holds it.
 func humidityOf(percent *float64) humiditydef.Patch {
 	if percent == nil {
-		return humiditydef.Patch{Null: []uint32{humiditydef.AttrMeasuredValue}}
+		return humiditydef.Patch{Null: []datatype.AttributeID{humiditydef.AttrMeasuredValue}}
 	}
 
 	measured := uint16(math.Round(*percent * hundredths))
@@ -194,7 +199,7 @@ func humidityOf(percent *float64) humiditydef.Patch {
 
 // sniffer is the device's air quality sensor, with the particulates it
 // counts.
-func (h *served) sniffer() (*device.Device, error) {
+func (h *served) sniffer(ctx context.Context) (*device.Device, error) {
 	reads := h.device.AirQuality
 	if reads == nil {
 		return nil, nil //nolint:nilnil // a device with no air quality has no such part, and that is no error
@@ -223,7 +228,7 @@ func (h *served) sniffer() (*device.Device, error) {
 		declared = append(declared, pm10def.Declare{Features: pm10def.FeatureNumericMeasurement, Initial: initial})
 	}
 
-	made, err := device.NewAirQualitySensor(h.part("air"), declared...)
+	made, err := device.NewAirQualitySensor(ctx, h.part("air"), declared...)
 	if err != nil {
 		return nil, fmt.Errorf("making its air quality sensor: %w", err)
 	}
@@ -248,7 +253,7 @@ func qualityOf(quality matter.Quality) airqualitydef.AirQualityEnum {
 // size holds it: null when it is not known.
 func fineOf(micrograms *float64) pm25def.Patch {
 	if micrograms == nil {
-		return pm25def.Patch{Null: []uint32{pm25def.AttrMeasuredValue}}
+		return pm25def.Patch{Null: []datatype.AttributeID{pm25def.AttrMeasuredValue}}
 	}
 
 	measured := float32(*micrograms)
@@ -258,7 +263,7 @@ func fineOf(micrograms *float64) pm25def.Patch {
 
 func coarseOf(micrograms *float64) pm10def.Patch {
 	if micrograms == nil {
-		return pm10def.Patch{Null: []uint32{pm10def.AttrMeasuredValue}}
+		return pm10def.Patch{Null: []datatype.AttributeID{pm10def.AttrMeasuredValue}}
 	}
 
 	measured := float32(*micrograms)
@@ -268,7 +273,7 @@ func coarseOf(micrograms *float64) pm10def.Patch {
 
 // heater is the device's heater: a thermostat that only heats, at the
 // device's own temperature when it reads one.
-func (h *served) heater() (*device.Device, error) {
+func (h *served) heater(ctx context.Context) (*device.Device, error) {
 	heats := h.device.Heater
 	if heats == nil {
 		return nil, nil //nolint:nilnil // a device with no heater has no such part, and that is no error
@@ -281,14 +286,14 @@ func (h *served) heater() (*device.Device, error) {
 	initial.AbsMinHeatSetpointLimit, initial.MinHeatSetpointLimit = &least, &least
 	initial.AbsMaxHeatSetpointLimit, initial.MaxHeatSetpointLimit = &most, &most
 	initial.ControlSequenceOfOperation = &sequence
-	initial.Null = []uint32{thermostatdef.AttrLocalTemperature}
+	initial.Null = []datatype.AttributeID{thermostatdef.AttrLocalTemperature}
 
 	if reads := h.device.Temperature; reads != nil && reads.Celsius != nil {
 		room := hundredth(*reads.Celsius)
 		initial.LocalTemperature, initial.Null = &room, nil
 	}
 
-	made, err := device.NewThermostat(h.part("heater"), thermostatdef.Declare{
+	made, err := device.NewThermostat(ctx, h.part("heater"), thermostatdef.Declare{
 		Features: thermostatdef.FeatureHeating,
 		Initial:  initial,
 		OnWrite:  h.heatWritten,
@@ -325,7 +330,7 @@ func heaterOf(heats *matter.Heater) thermostatdef.Patch {
 // heatWritten is what a controller wrote to the thermostat, before it is
 // kept: a mode is the heater set to heat or not, a setpoint its target.
 // What the device refuses is not kept.
-func (h *served) heatWritten(ctx context.Context, next thermostatdef.State, attribute uint32) error {
+func (h *served) heatWritten(ctx context.Context, next thermostatdef.State, attribute datatype.AttributeID) error {
 	heats := h.now().Heater
 
 	switch attribute {
@@ -410,7 +415,7 @@ func (h *served) roomed(celsius *float64) error {
 		return nil
 	}
 
-	room := thermostatdef.Patch{Null: []uint32{thermostatdef.AttrLocalTemperature}}
+	room := thermostatdef.Patch{Null: []datatype.AttributeID{thermostatdef.AttrLocalTemperature}}
 
 	if celsius != nil {
 		at := hundredth(*celsius)

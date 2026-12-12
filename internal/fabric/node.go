@@ -1,6 +1,7 @@
 package fabric
 
 import (
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 )
 
@@ -14,7 +15,7 @@ const (
 // aggregator is the device type a bridge is found as by what would pair
 // with it. Left unsaid, the node says the type of whichever device it
 // came to serve first: a bridge found as a lamp.
-const aggregator uint16 = 0x000E
+const aggregator datatype.DeviceTypeID = 0x000E
 
 // Identity is who a bridge says it is.
 type Identity struct {
@@ -52,11 +53,11 @@ func NodeConfig(
 	// the window is left to it.
 	secret.WindowOnDemand = true
 
-	return node.Config{
-		Network:       node.Network{Listen: listen, MDNS: node.MDNS{Interfaces: interfaces}},
+	cfg := node.Config{
+		Network:       node.Network{Listen: listen, MDNS: node.MDNSResponder{Interfaces: interfaces}},
 		Commissioning: secret,
 		ProductDescription: node.ProductDescription{
-			DeviceType: aggregator, VendorID: identity.VendorID, ProductID: identity.ProductID,
+			DeviceType: aggregator, VendorID: datatype.VendorID(identity.VendorID), ProductID: identity.ProductID,
 		},
 		BasicInformation: node.BasicInformation{
 			VendorName:   cut(identity.Vendor, nameBytes),
@@ -64,6 +65,12 @@ func NodeConfig(
 			NodeLabel:    cut(identity.Name, nameBytes),
 			SerialNumber: cut(identity.Serial, nameBytes),
 		},
-		Store: node.Store{Path: store},
 	}
+
+	// No path states no store, and not one without a path.
+	if store != "" {
+		cfg.Store = node.StorePath{Path: store}
+	}
+
+	return cfg
 }

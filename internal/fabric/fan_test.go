@@ -5,6 +5,7 @@ import (
 	"time"
 
 	fancontroldef "thingfabric.dev/go-fabric/cluster/spec/fancontrol"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"github.com/duncanite/go-matter"
@@ -12,7 +13,7 @@ import (
 )
 
 // fan reads a fan's own cluster over the wire.
-func (r *rig) fan(t *testing.T, endpoint uint16) fancontroldef.State {
+func (r *rig) fan(t *testing.T, endpoint datatype.EndpointNumber) fancontroldef.State {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, fancontroldef.ClusterID)

@@ -13,6 +13,7 @@ import (
 	pm25def "thingfabric.dev/go-fabric/cluster/spec/pm25concentrationmeasurement"
 	thermostatdef "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"github.com/duncanite/go-matter"
@@ -20,7 +21,7 @@ import (
 )
 
 // thermostat reads a heater's thermostat over the wire.
-func (r *rig) thermostat(t *testing.T, endpoint uint16) thermostatdef.State {
+func (r *rig) thermostat(t *testing.T, endpoint datatype.EndpointNumber) thermostatdef.State {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, thermostatdef.ClusterID)
@@ -35,7 +36,7 @@ func (r *rig) thermostat(t *testing.T, endpoint uint16) thermostatdef.State {
 
 // part is the part of a device that is of a device type, found among
 // the parts its endpoint lists.
-func (r *rig) part(t *testing.T, owner uint16, kind uint32) uint16 {
+func (r *rig) part(t *testing.T, owner datatype.EndpointNumber, kind datatype.DeviceTypeID) datatype.EndpointNumber {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, owner, descriptordef.ClusterID)
@@ -80,7 +81,7 @@ func TestAPurifierIsComposed(t *testing.T) {
 	}
 
 	// A part is no bridged device of its own.
-	for name, kind := range map[string]uint32{
+	for name, kind := range map[string]datatype.DeviceTypeID{
 		"temperature sensor": 0x0302, "humidity sensor": 0x0307, "air quality sensor": 0x002C, "thermostat": 0x0301,
 	} {
 		if kinds := served.kinds(t, served.part(t, purifier, kind)); slices.Contains(kinds, 0x0013) {
@@ -213,7 +214,7 @@ func TestAHeaterIsAThermostat(t *testing.T) {
 		client.AttributeAt(at, thermostatdef.ClusterID, thermostatdef.AttrSystemMode),
 		spec.Uint(thermostatdef.SystemModeEmergencyHeat))
 
-	if _, refused := errors.AsType[*fabrictest.StatusError](err); !refused {
+	if _, refused := errors.AsType[*client.StatusError](err); !refused {
 		t.Fatalf("a heater set to heat in an emergency was answered %v", err)
 	}
 

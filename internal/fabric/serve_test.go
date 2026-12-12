@@ -15,6 +15,7 @@ import (
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	switchdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
 
@@ -59,7 +60,7 @@ func serve(t *testing.T, home matter.Source) *rig {
 }
 
 // endpoint waits for a device of the home to be served, and gives where.
-func (r *rig) endpoint(t *testing.T, key string) uint16 {
+func (r *rig) endpoint(t *testing.T, key string) datatype.EndpointNumber {
 	t.Helper()
 
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -73,7 +74,13 @@ func (r *rig) endpoint(t *testing.T, key string) uint16 {
 	return 0
 }
 
-func (r *rig) invoke(ctx context.Context, endpoint uint16, cluster, command uint32, fields spec.Encodable) error {
+func (r *rig) invoke(
+	ctx context.Context,
+	endpoint datatype.EndpointNumber,
+	cluster datatype.ClusterID,
+	command datatype.CommandID,
+	fields spec.Encodable,
+) error {
 	_, err := fabrictest.Invoke(ctx, r.pair, client.CommandAt(endpoint, cluster, command), fields)
 
 	return err
@@ -81,7 +88,13 @@ func (r *rig) invoke(ctx context.Context, endpoint uint16, cluster, command uint
 
 // status is the Interaction Model status a command was answered with, 0
 // for success.
-func (r *rig) status(t *testing.T, endpoint uint16, cluster, command uint32, fields spec.Encodable) uint8 {
+func (r *rig) status(
+	t *testing.T,
+	endpoint datatype.EndpointNumber,
+	cluster datatype.ClusterID,
+	command datatype.CommandID,
+	fields spec.Encodable,
+) uint8 {
 	t.Helper()
 
 	err := r.invoke(t.Context(), endpoint, cluster, command, fields)
@@ -89,7 +102,7 @@ func (r *rig) status(t *testing.T, endpoint uint16, cluster, command uint32, fie
 		return 0
 	}
 
-	var refused *fabrictest.StatusError
+	var refused *client.StatusError
 	if !errors.As(err, &refused) {
 		t.Fatalf("a command failed with no status: %v", err)
 	}
@@ -110,7 +123,7 @@ func (*rig) eventually(t *testing.T, what string, so func() bool) {
 	t.Fatalf("never so: %s", what)
 }
 
-func (r *rig) on(t *testing.T, endpoint uint16) bool {
+func (r *rig) on(t *testing.T, endpoint datatype.EndpointNumber) bool {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, onoffdef.ClusterID)
@@ -123,7 +136,7 @@ func (r *rig) on(t *testing.T, endpoint uint16) bool {
 	return state.OnOff
 }
 
-func (r *rig) level(t *testing.T, endpoint uint16) uint8 {
+func (r *rig) level(t *testing.T, endpoint datatype.EndpointNumber) uint8 {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, levelcontroldef.ClusterID)
@@ -139,7 +152,7 @@ func (r *rig) level(t *testing.T, endpoint uint16) uint8 {
 	return *state.CurrentLevel
 }
 
-func (r *rig) reachable(t *testing.T, endpoint uint16) bool {
+func (r *rig) reachable(t *testing.T, endpoint datatype.EndpointNumber) bool {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, bridgeddef.ClusterID)
@@ -152,7 +165,7 @@ func (r *rig) reachable(t *testing.T, endpoint uint16) bool {
 	return state.Reachable
 }
 
-func (r *rig) kinds(t *testing.T, endpoint uint16) []uint32 {
+func (r *rig) kinds(t *testing.T, endpoint datatype.EndpointNumber) []datatype.DeviceTypeID {
 	t.Helper()
 
 	values, err := fabrictest.ReadCluster(t.Context(), r.pair, endpoint, descriptordef.ClusterID)
@@ -161,7 +174,7 @@ func (r *rig) kinds(t *testing.T, endpoint uint16) []uint32 {
 	}
 
 	state, _ := descriptordef.StateFrom(values)
-	kinds := make([]uint32, 0, len(state.DeviceTypeList))
+	kinds := make([]datatype.DeviceTypeID, 0, len(state.DeviceTypeList))
 
 	for _, kind := range state.DeviceTypeList {
 		kinds = append(kinds, kind.DeviceType)
@@ -202,8 +215,8 @@ func TestCommandsReachTheDevice(t *testing.T) {
 
 	for _, step := range []struct {
 		name    string
-		cluster uint32
-		command uint32
+		cluster datatype.ClusterID
+		command datatype.CommandID
 		fields  spec.Encodable
 		asked   mattertest.Ask
 		on      bool
@@ -251,8 +264,8 @@ func TestCommandsReachTheDevice(t *testing.T) {
 
 	// What no level is, and what is not served.
 	for name, row := range map[string]struct {
-		cluster uint32
-		command uint32
+		cluster datatype.ClusterID
+		command datatype.CommandID
 		fields  spec.Encodable
 		want    uint8
 	}{
@@ -304,7 +317,7 @@ func TestAnErrorCrosses(t *testing.T) {
 	} {
 		lamp.Fail(row.fail)
 
-		for command, fields := range map[uint32]spec.Encodable{
+		for command, fields := range map[datatype.CommandID]spec.Encodable{
 			onoffdef.CmdOn: nil, onoffdef.CmdOff: nil, onoffdef.CmdToggle: nil,
 		} {
 			if status := served.status(t, endpoint, onOff, command, fields); status != row.want {
@@ -312,7 +325,7 @@ func TestAnErrorCrosses(t *testing.T) {
 			}
 		}
 
-		for command, fields := range map[uint32]spec.Encodable{
+		for command, fields := range map[datatype.CommandID]spec.Encodable{
 			levelcontroldef.CmdMoveToLevelWithOnOff: levelOn(100, 0),
 			levelcontroldef.CmdMove:                 levelcontroldef.MoveRequest{},
 			levelcontroldef.CmdStop:                 levelcontroldef.StopRequest{},
@@ -386,7 +399,7 @@ func TestWhatHappensAtTheWall(t *testing.T) {
 	// A remote is a switch for each button, named by both.
 	first, second := served.endpoint(t, "b:0:pico"), served.endpoint(t, "b:1:pico")
 
-	for endpoint, name := range map[uint16]string{first: "Pico On", second: "Pico Off"} {
+	for endpoint, name := range map[datatype.EndpointNumber]string{first: "Pico On", second: "Pico Off"} {
 		values, err := fabrictest.ReadCluster(t.Context(), served.pair, endpoint, bridgeddef.ClusterID)
 		if err != nil {
 			t.Fatal(err)
@@ -457,7 +470,7 @@ func TestDevicesComeAndGo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for key, kind := range map[string]uint32{"light": 0x0100, "dimmer": 0x0101, "plug": 0x010A, "outlet": 0x010B} {
+	for key, kind := range map[string]datatype.DeviceTypeID{"light": 0x0100, "dimmer": 0x0101, "plug": 0x010A, "outlet": 0x010B} {
 		endpoint := served.endpoint(t, "d:"+key)
 
 		kinds := served.kinds(t, endpoint)
@@ -505,7 +518,7 @@ func TestDevicesComeAndGo(t *testing.T) {
 	}
 
 	// A device without Move and Stop answers that it has none.
-	for _, command := range []uint32{levelcontroldef.CmdMove, levelcontroldef.CmdStop} {
+	for _, command := range []datatype.CommandID{levelcontroldef.CmdMove, levelcontroldef.CmdStop} {
 		if status := served.status(t, outlet, levels, command, levelcontroldef.MoveRequest{}); status != 0x81 {
 			t.Errorf("command %d of a device that does not move: status %#x", command, status)
 		}
@@ -579,7 +592,7 @@ func TestIDsAreTheSources(t *testing.T) {
 
 	names := map[string]bool{}
 
-	for _, endpoint := range []uint16{first, second} {
+	for _, endpoint := range []datatype.EndpointNumber{first, second} {
 		values, err := fabrictest.ReadCluster(t.Context(), served.pair, endpoint, bridgeddef.ClusterID)
 		if err != nil {
 			t.Fatal(err)

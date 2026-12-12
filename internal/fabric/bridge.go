@@ -14,6 +14,7 @@ import (
 
 	"github.com/forkcloser/xos"
 	"github.com/mycophonic/primordium/filesystem"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/store"
 
@@ -93,7 +94,7 @@ func OpenBridge(
 	configured := func(listen string) node.Config {
 		cfg := NodeConfig(identity, secret, filepath.Join(dir, stateFile), interfaces, listen)
 		if through != nil {
-			cfg.Advertiser = through
+			cfg.Network.MDNS = node.MDNSAdvertiser{Advertiser: through}
 		}
 
 		return cfg
@@ -248,7 +249,7 @@ func (b *Bridge) Fabrics(ctx context.Context) ([]Held, error) {
 
 	held := make([]Held, 0, len(infos))
 	for _, info := range infos {
-		held = append(held, Held{Index: int(info.FabricIndex), Label: info.Label, VendorID: info.VendorID})
+		held = append(held, Held{Index: int(info.FabricIndex), Label: info.Label, VendorID: uint16(info.VendorID)})
 	}
 
 	return held, nil
@@ -266,7 +267,7 @@ func (b *Bridge) Remove(ctx context.Context, fabric int) error {
 		return fmt.Errorf("%w: %d", ErrNoFabric, fabric)
 	}
 
-	err := b.node.RemoveFabric(ctx, uint8(fabric))
+	err := b.node.RemoveFabric(ctx, datatype.FabricIndex(fabric))
 
 	switch {
 	case errors.Is(err, store.ErrFabricNotFound):
