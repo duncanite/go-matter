@@ -74,6 +74,7 @@ func OpenBridge(
 	}
 
 	// One that was there already is made its owner's alone too.
+	// #nosec G302 -- a directory: its owner's alone is 0700, not a file's 0600
 	if err := os.Chmod(dir, dirPermissions); err != nil {
 		return nil, fmt.Errorf("making %s its owner's alone: %w", dir, err)
 	}
