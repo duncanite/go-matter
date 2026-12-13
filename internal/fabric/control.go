@@ -199,7 +199,12 @@ func Trusted(trust Trust) (attestation.PAAStore, error) {
 		return nil, fmt.Errorf("reading the certified makers' roots: %w", err)
 	}
 
-	return attestation.Trust(attestation.Development, embedded, nil), nil
+	store, err := attestation.Trust(attestation.Development, embedded, nil)
+	if err != nil {
+		return nil, fmt.Errorf("making the trust in the makers' and the test roots: %w", err)
+	}
+
+	return store, nil
 }
 
 // Close takes the controller off the network. What is under way when it
