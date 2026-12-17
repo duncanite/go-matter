@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"thingfabric.dev/go-fabric/cluster/spec"
 	acfdef "thingfabric.dev/go-fabric/cluster/spec/activatedcarbonfiltermonitoring"
 	airqualitydef "thingfabric.dev/go-fabric/cluster/spec/airquality"
 	hepadef "thingfabric.dev/go-fabric/cluster/spec/hepafiltermonitoring"
@@ -157,12 +158,10 @@ func (h *served) thermometer(ctx context.Context) (*device.Device, error) {
 // is not known.
 func temperatureOf(celsius *float64) temperaturedef.Patch {
 	if celsius == nil {
-		return temperaturedef.Patch{Null: []datatype.AttributeID{temperaturedef.AttrMeasuredValue}}
+		return temperaturedef.Patch{MeasuredValue: new(spec.NullOf[int16]())}
 	}
 
-	measured := hundredth(*celsius)
-
-	return temperaturedef.Patch{MeasuredValue: &measured}
+	return temperaturedef.Patch{MeasuredValue: new(spec.ValueOf(hundredth(*celsius)))}
 }
 
 // hygrometer is the device's humidity sensor.
@@ -189,12 +188,10 @@ func (h *served) hygrometer(ctx context.Context) (*device.Device, error) {
 // humidityOf is a humidity as its cluster holds it.
 func humidityOf(percent *float64) humiditydef.Patch {
 	if percent == nil {
-		return humiditydef.Patch{Null: []datatype.AttributeID{humiditydef.AttrMeasuredValue}}
+		return humiditydef.Patch{MeasuredValue: new(spec.NullOf[uint16]())}
 	}
 
-	measured := uint16(math.Round(*percent * hundredths))
-
-	return humiditydef.Patch{MeasuredValue: &measured}
+	return humiditydef.Patch{MeasuredValue: new(spec.ValueOf(uint16(math.Round(*percent * hundredths))))}
 }
 
 // sniffer is the device's air quality sensor, with the particulates it
@@ -253,22 +250,18 @@ func qualityOf(quality matter.Quality) airqualitydef.AirQualityEnum {
 // size holds it: null when it is not known.
 func fineOf(micrograms *float64) pm25def.Patch {
 	if micrograms == nil {
-		return pm25def.Patch{Null: []datatype.AttributeID{pm25def.AttrMeasuredValue}}
+		return pm25def.Patch{MeasuredValue: new(spec.NullOf[float32]())}
 	}
 
-	measured := float32(*micrograms)
-
-	return pm25def.Patch{MeasuredValue: &measured}
+	return pm25def.Patch{MeasuredValue: new(spec.ValueOf(float32(*micrograms)))}
 }
 
 func coarseOf(micrograms *float64) pm10def.Patch {
 	if micrograms == nil {
-		return pm10def.Patch{Null: []datatype.AttributeID{pm10def.AttrMeasuredValue}}
+		return pm10def.Patch{MeasuredValue: new(spec.NullOf[float32]())}
 	}
 
-	measured := float32(*micrograms)
-
-	return pm10def.Patch{MeasuredValue: &measured}
+	return pm10def.Patch{MeasuredValue: new(spec.ValueOf(float32(*micrograms)))}
 }
 
 // heater is the device's heater: a thermostat that only heats, at the
@@ -286,11 +279,10 @@ func (h *served) heater(ctx context.Context) (*device.Device, error) {
 	initial.AbsMinHeatSetpointLimit, initial.MinHeatSetpointLimit = &least, &least
 	initial.AbsMaxHeatSetpointLimit, initial.MaxHeatSetpointLimit = &most, &most
 	initial.ControlSequenceOfOperation = &sequence
-	initial.Null = []datatype.AttributeID{thermostatdef.AttrLocalTemperature}
+	initial.LocalTemperature = new(spec.NullOf[int16]())
 
 	if reads := h.device.Temperature; reads != nil && reads.Celsius != nil {
-		room := hundredth(*reads.Celsius)
-		initial.LocalTemperature, initial.Null = &room, nil
+		initial.LocalTemperature = new(spec.ValueOf(hundredth(*reads.Celsius)))
 	}
 
 	made, err := device.NewThermostat(ctx, h.part("heater"), thermostatdef.Declare{
@@ -415,11 +407,10 @@ func (h *served) roomed(celsius *float64) error {
 		return nil
 	}
 
-	room := thermostatdef.Patch{Null: []datatype.AttributeID{thermostatdef.AttrLocalTemperature}}
+	room := thermostatdef.Patch{LocalTemperature: new(spec.NullOf[int16]())}
 
 	if celsius != nil {
-		at := hundredth(*celsius)
-		room = thermostatdef.Patch{LocalTemperature: &at}
+		room.LocalTemperature = new(spec.ValueOf(hundredth(*celsius)))
 	}
 
 	if err := h.air.thermostat.Set(room); err != nil {

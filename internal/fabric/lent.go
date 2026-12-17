@@ -213,12 +213,12 @@ var _ fabricbridge.OperationalResolver = resolver{}
 // ResolveOperational is fabricbridge.OperationalResolver's.
 func (r resolver) ResolveOperational(
 	ctx context.Context, compressedFabricID [8]byte, nodeID datatype.NodeID,
-) ([]*net.UDPAddr, error) {
+) (fabricbridge.OperationalInstance, error) {
 	name := fmt.Sprintf("%X-%016X", compressedFabricID[:], nodeID)
 
 	found, err := r.lent.Resolve(ctx, name, operational)
 	if err != nil {
-		return nil, fmt.Errorf("finding %s.%s: %w", name, operational, err)
+		return fabricbridge.OperationalInstance{}, fmt.Errorf("finding %s.%s: %w", name, operational, err)
 	}
 
 	addresses := make([]*net.UDPAddr, 0, len(found))
@@ -226,5 +226,7 @@ func (r resolver) ResolveOperational(
 		addresses = append(addresses, net.UDPAddrFromAddrPort(at))
 	}
 
-	return addresses, nil
+	// No interval is stated: what is lent says where an instance is, and
+	// not what its record holds.
+	return fabricbridge.OperationalInstance{Addresses: addresses}, nil
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-fabric/cluster/spec"
 	fancontroldef "thingfabric.dev/go-fabric/cluster/spec/fancontrol"
 	fixedlabeldef "thingfabric.dev/go-fabric/cluster/spec/fixedlabel"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
@@ -29,11 +30,11 @@ import (
 
 // The Interaction Model's statuses an error crosses the protocol as.
 const (
-	statusFailure     uint8 = 0x01
-	statusUnsupported uint8 = 0x81
-	statusConstraint  uint8 = 0x87
-	statusTimeout     uint8 = 0x94
-	statusBusy        uint8 = 0x9C
+	statusFailure     contract.Status = 0x01
+	statusUnsupported contract.Status = 0x81
+	statusConstraint  contract.Status = 0x87
+	statusTimeout     contract.Status = 0x94
+	statusBusy        contract.Status = 0x9C
 )
 
 const (
@@ -227,7 +228,7 @@ func (s *Serving) handle(ctx context.Context, event matter.Event) {
 		held.device.LevelControl.Level = change.Level
 		held.mu.Unlock()
 
-		level := toMatter(change.Level)
+		level := spec.ValueOf(toMatter(change.Level))
 		warn(ctx, event.Device, held.level.Set(levelcontroldef.Patch{CurrentLevel: &level}))
 	case matter.FanChanged:
 		warn(ctx, event.Device, held.fanned(change))
@@ -509,7 +510,7 @@ func (h *served) buildButtons(ctx context.Context) ([]node.Endpoint, error) {
 // declareLevel is a device's Level Control, every command of it handled
 // here: the device's own level changes when the source says it did.
 func (h *served) declareLevel() levelcontroldef.Declare {
-	level := toMatter(h.device.LevelControl.Level)
+	level := spec.ValueOf(toMatter(h.device.LevelControl.Level))
 
 	return levelcontroldef.Declare{
 		Initial: levelcontroldef.Patch{CurrentLevel: &level},
@@ -669,9 +670,19 @@ func (f fanOf) ApplyFanSettings(ctx context.Context, wrote fancontroldef.Patch) 
 
 		return crossing(fan.SetMode(ctx, mode))
 	case wrote.SpeedSetting != nil && fan.Steps > 0:
-		return crossing(fan.SetSpeed(ctx, matter.Level(*wrote.SpeedSetting)/matter.Level(fan.Steps)))
+		// A null is no speed: it is what a fan left to itself reads as,
+		// and its Value is a zero that would stop the fan.
+		if wrote.SpeedSetting.Null {
+			return nil
+		}
+
+		return crossing(fan.SetSpeed(ctx, matter.Level(wrote.SpeedSetting.Value)/matter.Level(fan.Steps)))
 	case wrote.PercentSetting != nil:
-		return crossing(fan.SetSpeed(ctx, matter.Level(*wrote.PercentSetting)/percentFull))
+		if wrote.PercentSetting.Null {
+			return nil
+		}
+
+		return crossing(fan.SetSpeed(ctx, matter.Level(wrote.PercentSetting.Value)/percentFull))
 	case wrote.RockSetting != nil && fan.SetOscillating != nil:
 		return crossing(fan.SetOscillating(ctx, *wrote.RockSetting&fancontroldef.RockRockLeftRight != 0))
 	case wrote.WindSetting != nil && fan.SetSleep != nil:

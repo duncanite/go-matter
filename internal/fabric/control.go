@@ -923,10 +923,10 @@ func (c *Controller) setFanFlag(
 func (c *Controller) setOn(held *client.Node, endpoint datatype.EndpointNumber) func(context.Context, bool) error {
 	return func(ctx context.Context, on bool) error {
 		if on {
-			return c.invoke(ctx, held, endpoint, onoffdef.ClusterID, onoffdef.CmdOn, onoffdef.OnRequest{})
+			return c.invoke(ctx, held, endpoint, onoffdef.OnRequest{})
 		}
 
-		return c.invoke(ctx, held, endpoint, onoffdef.ClusterID, onoffdef.CmdOff, onoffdef.OffRequest{})
+		return c.invoke(ctx, held, endpoint, onoffdef.OffRequest{})
 	}
 }
 
@@ -939,11 +939,10 @@ func (c *Controller) setLevel(
 			return fmt.Errorf("%w: the level %v over %s", matter.ErrInvalid, level, over)
 		}
 
-		return c.invoke(ctx, held, endpoint, levelcontroldef.ClusterID, levelcontroldef.CmdMoveToLevelWithOnOff,
-			levelcontroldef.MoveToLevelWithOnOffRequest{
-				Level:          toMatter(level),
-				TransitionTime: spec.ValueOf(uint16(over / tenth)),
-			})
+		return c.invoke(ctx, held, endpoint, levelcontroldef.MoveToLevelWithOnOffRequest{
+			Level:          toMatter(level),
+			TransitionTime: spec.ValueOf(uint16(over / tenth)),
+		})
 	}
 }
 
@@ -963,14 +962,13 @@ func (c *Controller) move(
 			return fmt.Errorf("%w: the direction %d", matter.ErrInvalid, direction)
 		}
 
-		return c.invoke(ctx, held, endpoint, levelcontroldef.ClusterID, levelcontroldef.CmdMoveWithOnOff, request)
+		return c.invoke(ctx, held, endpoint, request)
 	}
 }
 
 func (c *Controller) stop(held *client.Node, endpoint datatype.EndpointNumber) func(context.Context) error {
 	return func(ctx context.Context) error {
-		return c.invoke(ctx, held, endpoint, levelcontroldef.ClusterID, levelcontroldef.CmdStopWithOnOff,
-			levelcontroldef.StopWithOnOffRequest{})
+		return c.invoke(ctx, held, endpoint, levelcontroldef.StopWithOnOffRequest{})
 	}
 }
 
@@ -979,9 +977,7 @@ func (c *Controller) invoke(
 	ctx context.Context,
 	held *client.Node,
 	endpoint datatype.EndpointNumber,
-	cluster datatype.ClusterID,
-	command datatype.CommandID,
-	fields spec.Encodable,
+	request spec.RequestPayload,
 ) error {
 	_, leave, err := c.enter()
 	if err != nil {
@@ -990,7 +986,7 @@ func (c *Controller) invoke(
 
 	defer leave()
 
-	_, err = held.Invoke(ctx, client.CommandAt(endpoint, cluster, command), fields, client.InvokeOptions{})
+	_, err = held.Invoke(ctx, endpoint, request, client.InvokeOptions{})
 
 	return answered(err)
 }
@@ -1046,7 +1042,8 @@ func answered(err error) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &refused):
-		switch uint8(refused.Status) {
+		//nolint:exhaustive // every status that is none of these is a failure, which the default says
+		switch refused.Status {
 		case statusConstraint:
 			return fmt.Errorf("%w: %w", matter.ErrInvalid, err)
 		case statusBusy:
