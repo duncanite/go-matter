@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/cluster/spec"
 	fancontroldef "thingfabric.dev/go-fabric/cluster/spec/fancontrol"
+	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
@@ -75,4 +77,32 @@ func TestAFanLeftToItselfSaysNoSpeed(t *testing.T) {
 		return said.FanMode == fancontroldef.FanModeOff &&
 			said.PercentSetting != nil && *said.PercentSetting == 0 && said.PercentCurrent == 0
 	})
+}
+
+// TestANullWrittenToAFanAsksNothing: a null is what a fan left to itself
+// says, and not a speed. Written to either setting, it is answered as
+// done and the fan is asked nothing.
+func TestANullWrittenToAFanAsksNothing(t *testing.T) {
+	t.Parallel()
+
+	var home matter.Home
+
+	fan := mattertest.Fan(&home, "fan")
+
+	served := serve(t, &home)
+	endpoint := served.endpoint(t, "d:fan")
+	before := len(fan.Asked())
+
+	for _, setting := range []datatype.AttributeID{fancontroldef.AttrPercentSetting, fancontroldef.AttrSpeedSetting} {
+		err := fabrictest.Write(t.Context(), served.pair,
+			client.AttributeAt(endpoint, fancontroldef.ClusterID, setting),
+			spec.NullOf[uint8]())
+		if err != nil {
+			t.Fatalf("a null written to setting %#x was answered %v", setting, err)
+		}
+	}
+
+	if asked := fan.Asked(); len(asked) != before {
+		t.Fatalf("a null written to a fan's settings asked it %+v", asked[before:])
+	}
 }

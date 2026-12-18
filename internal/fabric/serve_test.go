@@ -81,7 +81,12 @@ func (r *rig) invoke(
 	command datatype.CommandID,
 	fields spec.Encodable,
 ) error {
-	_, err := fabrictest.Invoke(ctx, r.pair, client.CommandAt(endpoint, cluster, command), fields)
+	_, err := fabrictest.Invoke(
+		ctx,
+		r.pair,
+		endpoint,
+		spec.CustomRequest{Cluster: cluster, Command: command, Fields: fields},
+	)
 
 	return err
 }
