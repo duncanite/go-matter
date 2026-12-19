@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/forkcloser/xos"
-	"github.com/mycophonic/primordium/filesystem"
+	"go.farcloser.world/filesystem"
+	"go.farcloser.world/xos"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/store"
