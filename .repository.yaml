@@ -1,0 +1,10 @@
+description: "A Go API for Matter, the smart home protocol: serve a home's devices to Matter controllers as a bridge, and commission and drive Matter devices as a controller"
+topics:
+  - go
+  - golang
+  - home-automation
+  - iot
+  - matter
+  - matter-bridge
+  - matter-controller
+  - smart-home
