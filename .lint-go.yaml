@@ -27,8 +27,8 @@ golangci:
             # modules read and write files with.
             allow:
               - thingfabric.dev/go-fabric
-              - github.com/forkcloser/xos
-              - github.com/mycophonic/primordium
+              - go.farcloser.world/xos
+              - go.farcloser.world/filesystem
       varnamelen:
         # The API's own words for a device's ID and for on or off, kept
         # where the API's functions are implemented.
