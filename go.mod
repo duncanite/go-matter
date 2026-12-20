@@ -3,7 +3,7 @@ module github.com/duncanite/go-matter
 go 1.27.4
 
 require (
-	go.farcloser.world/filesystem v0.0.0-20261219205646-f9554e278a01
+	go.farcloser.world/filesystem v0.0.0-20261220203248-2ace80c5b8cd
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261219211101-e1e11aa9e593
 	thingfabric.dev/go-fabric v0.41.1
 )
