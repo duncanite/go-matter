@@ -23,12 +23,15 @@ golangci:
         rules:
           main:
             # The implementation of Matter this module is built on, named
-            # in internal/fabric alone; and the two libraries the sibling
-            # modules read and write files with.
+            # in internal/fabric alone; the two libraries the sibling
+            # modules read and write files with; and the SQLite driver that
+            # implementation comes with, which internal/fabric opens a
+            # bridge's database with itself.
             allow:
               - thingfabric.dev/go-fabric
               - go.farcloser.world/xos
               - go.farcloser.world/filesystem
+              - modernc.org/sqlite
       varnamelen:
         # The API's own words for a device's ID and for on or off, kept
         # where the API's functions are implemented.

@@ -1,6 +1,8 @@
 package fabric
 
 import (
+	"database/sql"
+
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 )
@@ -34,7 +36,7 @@ type Identity struct {
 // listen is the address the node answers on; empty is Matter's own port,
 // on every address.
 func NodeConfig(
-	identity Identity, secret node.Commissioning, store string, interfaces []string, listen string,
+	identity Identity, secret node.Commissioning, state *sql.DB, interfaces []string, listen string,
 ) node.Config {
 	if identity.VendorID == 0 {
 		identity.VendorID, identity.ProductID = testVendor, testProduct
@@ -67,9 +69,9 @@ func NodeConfig(
 		},
 	}
 
-	// No path states no store, and not one without a path.
-	if store != "" {
-		cfg.Store = node.StorePath{Path: store}
+	// No database states no store, and not one without a database.
+	if state != nil {
+		cfg.Store = node.StoreDB{DB: state}
 	}
 
 	return cfg

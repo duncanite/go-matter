@@ -2,6 +2,7 @@ package fabric
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,7 +51,9 @@ type Held struct {
 type Bridge struct {
 	node    *node.Node
 	serving *Serving
-	owned   bool
+	// state is the database of a node OpenBridge made, and nil for a
+	// node that stays its caller's.
+	state *sql.DB
 	// announcer is what the node announces itself through when the
 	// bridge was lent a network, and nil when it has its own.
 	announcer *announcer
@@ -92,8 +95,13 @@ func OpenBridge(
 		through = newAnnouncer(lent)
 	}
 
+	state, err := OpenState(filepath.Join(dir, stateFile))
+	if err != nil {
+		return nil, err
+	}
+
 	configured := func(listen string) node.Config {
-		cfg := NodeConfig(identity, secret, filepath.Join(dir, stateFile), interfaces, listen)
+		cfg := NodeConfig(identity, secret, state, interfaces, listen)
 		if through != nil {
 			cfg.Network.MDNS = node.MDNSAdvertiser{Advertiser: through}
 		}
@@ -107,11 +115,11 @@ func OpenBridge(
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, state.Close())
 	}
 
 	bridge := NewBridge(made, source) //nolint:contextcheck // serving outlives the opening: Close ends it
-	bridge.owned, bridge.announcer = true, through
+	bridge.state, bridge.announcer = state, through
 
 	return bridge, nil
 }
@@ -169,18 +177,20 @@ func (b *Bridge) Close() error {
 	b.closed = true
 	b.serving.Close()
 
-	if !b.owned {
+	if b.state == nil {
 		return nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), stopping)
 	defer cancel()
 
-	if err := b.node.Stop(ctx); err != nil {
-		return fmt.Errorf("stopping the bridge's node: %w", err)
+	// The node is stopped before the database it writes is closed.
+	err := b.node.Stop(ctx)
+	if err != nil {
+		err = fmt.Errorf("stopping the bridge's node: %w", err)
 	}
 
-	return nil
+	return errors.Join(err, b.state.Close())
 }
 
 // Invite opens the bridge to one administrator for the time given and
