@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +105,21 @@ func TestOpenKeepsItsDirectory(t *testing.T) {
 
 	if codes[0] != codes[1] || len(codes[0].Manual) != 11 || codes[0].QR[:3] != "MT:" {
 		t.Fatalf("the bridge's code: %+v, then %+v", codes[0], codes[1])
+	}
+
+	// What a bridge keeps is its secret, its state and the lock of it.
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, file := range files {
+		names = append(names, file.Name())
+	}
+
+	if !slices.Equal(names, []string{"bridge.json", "bridge.json.lock", "secret.json"}) {
+		t.Fatalf("the directory holds %v", names)
 	}
 
 	if runtime.GOOS == "windows" {

@@ -19,12 +19,13 @@ import (
 	"thingfabric.dev/go-fabric/store"
 
 	"github.com/duncanite/go-matter"
+	"github.com/duncanite/go-matter/internal/fabric/kept"
 )
 
 const (
 	// The files a bridge keeps in its directory.
 	secretFile = "secret.json"
-	stateFile  = "bridge.db"
+	stateFile  = "bridge.json"
 	// The directory and the secret are their owner's alone: the secret
 	// commissions the bridge.
 	dirPermissions    = 0o700
@@ -50,7 +51,9 @@ type Held struct {
 type Bridge struct {
 	node    *node.Node
 	serving *Serving
-	owned   bool
+	// state is what the node of a bridge OpenBridge made keeps its state
+	// in, and nil for a node that is the caller's.
+	state *kept.Store
 	// announcer is what the node announces itself through when the
 	// bridge was lent a network, and nil when it has its own.
 	announcer *announcer
@@ -84,6 +87,11 @@ func OpenBridge(
 		return nil, err
 	}
 
+	state, err := kept.Open(filepath.Join(dir, stateFile))
+	if err != nil {
+		return nil, fmt.Errorf("opening the bridge's state: %w", err)
+	}
+
 	// On Matter's own port, or, when another bridge of this machine has
 	// it, on one the system picks: a node says in its announcement which
 	// port it answers on, so a controller finds it either way.
@@ -93,7 +101,7 @@ func OpenBridge(
 	}
 
 	configured := func(listen string) node.Config {
-		cfg := NodeConfig(identity, secret, filepath.Join(dir, stateFile), interfaces, listen)
+		cfg := NodeConfig(identity, secret, state, interfaces, listen)
 		if through != nil {
 			cfg.Network.MDNS = node.MDNSAdvertiser{Advertiser: through}
 		}
@@ -107,11 +115,13 @@ func OpenBridge(
 	}
 
 	if err != nil {
+		_ = state.Close()
+
 		return nil, err
 	}
 
 	bridge := NewBridge(made, source) //nolint:contextcheck // serving outlives the opening: Close ends it
-	bridge.owned, bridge.announcer = true, through
+	bridge.state, bridge.announcer = state, through
 
 	return bridge, nil
 }
@@ -169,14 +179,18 @@ func (b *Bridge) Close() error {
 	b.closed = true
 	b.serving.Close()
 
-	if !b.owned {
+	if b.state == nil {
 		return nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), stopping)
 	defer cancel()
 
-	if err := b.node.Stop(ctx); err != nil {
+	// The state is given up whatever the stop said: a node that did not
+	// stop is asked nothing more.
+	stopped := b.node.Stop(ctx)
+
+	if err := errors.Join(stopped, b.state.Close()); err != nil {
 		return fmt.Errorf("stopping the bridge's node: %w", err)
 	}
 
@@ -333,8 +347,8 @@ func (b *Bridge) open() error {
 	return nil
 }
 
-// kept is the secret as it is kept in the directory.
-type kept struct {
+// secretKept is the secret as it is kept in the directory.
+type secretKept struct {
 	Passcode      uint32 `json:"passcode"`
 	Discriminator uint16 `json:"discriminator"`
 	Iterations    uint32 `json:"iterations"`
@@ -350,7 +364,7 @@ func secretIn(dir string) (node.Commissioning, error) {
 
 	switch {
 	case err == nil:
-		var read kept
+		var read secretKept
 		if err = json.Unmarshal(data, &read); err != nil {
 			return node.Commissioning{}, fmt.Errorf("reading %s: %w", path, err)
 		}
@@ -368,7 +382,7 @@ func secretIn(dir string) (node.Commissioning, error) {
 		return node.Commissioning{}, fmt.Errorf("drawing the bridge's secret: %w", err)
 	}
 
-	data, err = json.Marshal(kept{
+	data, err = json.Marshal(secretKept{
 		Passcode: drawn.Passcode, Discriminator: drawn.Discriminator,
 		Iterations: drawn.PBKDFIterations, Salt: drawn.Salt,
 	})

@@ -3,6 +3,8 @@ package fabric
 import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
+
+	"github.com/duncanite/go-matter/internal/fabric/kept"
 )
 
 // Matter's identity for development: the vendor its test attestation is
@@ -29,12 +31,13 @@ type Identity struct {
 
 // NodeConfig is the configuration of the node a bridge is: its identity,
 // Matter's development one where none is given, the secret it is
-// commissioned with, and where it keeps its state.
+// commissioned with, and what it keeps its state in: nothing, for a node
+// that forgets.
 //
 // listen is the address the node answers on; empty is Matter's own port,
 // on every address.
 func NodeConfig(
-	identity Identity, secret node.Commissioning, store string, interfaces []string, listen string,
+	identity Identity, secret node.Commissioning, state *kept.Store, interfaces []string, listen string,
 ) node.Config {
 	if identity.VendorID == 0 {
 		identity.VendorID, identity.ProductID = testVendor, testProduct
@@ -67,9 +70,8 @@ func NodeConfig(
 		},
 	}
 
-	// No path states no store, and not one without a path.
-	if store != "" {
-		cfg.Store = node.StorePath{Path: store}
+	if state != nil {
+		cfg.Store = node.StorePorts{Credentials: state, Endpoints: state.Endpoints()}
 	}
 
 	return cfg
