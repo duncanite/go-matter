@@ -164,19 +164,21 @@ func NewController(ctx context.Context, cfg controller.Config, trust Trust) (*Co
 
 	// What a node says is heard from here on, and not what it said while
 	// New loaded it: every node is followed once below, after this.
-	//nolint:contextcheck // a node's observers are given no context to pass
-	follow := func(held *client.Node) { made.follow(held.ID()) }
+	//nolint:contextcheck // a node is followed for longer than the call its observer is told of lasts
+	follow := func(_ context.Context, held *client.Node) { made.follow(held.ID()) }
 	registry := over.Registry()
 
 	registry.OnNodeSeeded(follow)
 	registry.OnNodeChanged(follow)
-	registry.OnNodeConnectionStateChanged(func(held *client.Node, _ client.ConnectionState) { follow(held) })
-	registry.OnNodeEvent(func(held *client.Node, event client.RecordedEvent) {
+	registry.OnNodeConnectionStateChanged(func(ctx context.Context, held *client.Node, _ client.ConnectionState) {
+		follow(ctx, held)
+	})
+	registry.OnNodeEvent(func(_ context.Context, held *client.Node, event client.RecordedEvent) {
 		made.heard(held.ID(), event.Path.Endpoint, event.Path.Cluster, event.Path.Event)
 	})
 
 	for _, held := range over.Nodes() {
-		made.follow(held.ID()) //nolint:contextcheck // as from a node's hook, which has none
+		made.follow(held.ID()) //nolint:contextcheck // as from a node's hook, whose context is its call's
 	}
 
 	return made, nil
@@ -299,7 +301,7 @@ func (c *Controller) Pair(ctx context.Context, code string) (*client.Node, error
 		}
 	}
 
-	c.follow(paired.ID()) //nolint:contextcheck // as from a node's hook, which has none
+	c.follow(paired.ID()) //nolint:contextcheck // as from a node's hook, whose context is its call's
 
 	return paired, nil
 }
@@ -319,7 +321,7 @@ func (c *Controller) Nodes() []*client.Node {
 // onlyForTests lets a pairing go on when all that was found is that the
 // device is certified for testing: what Matter's development identity is,
 // and nothing a product would show.
-func onlyForTests(findings []attestation.Finding) (proceed bool, reason string, err error) {
+func onlyForTests(_ context.Context, findings []attestation.Finding) (proceed bool, reason string, err error) {
 	for _, found := range findings {
 		if found.Check != attestation.CertificationTypeTest && found.Check != attestation.TrustedAsTestCertificate {
 			return false, "", nil

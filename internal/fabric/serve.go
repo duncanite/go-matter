@@ -92,7 +92,7 @@ type served struct {
 	pending matter.Level
 	// moved is what the node's fan server is to be called with when the
 	// fan's state moved: the server holds none, and reads the device's.
-	moved func()
+	moved func(context.Context)
 	// air is what an air purifier is served with beside its fan.
 	air aired
 }
@@ -216,7 +216,7 @@ func (s *Serving) handle(ctx context.Context, event matter.Event) {
 		held.device.OnOff.On = change.On
 		held.mu.Unlock()
 
-		warn(ctx, event.Device, held.onOff.Set(onoffdef.Patch{OnOff: &change.On}))
+		warn(ctx, event.Device, held.onOff.Set(ctx, onoffdef.Patch{OnOff: &change.On}))
 	case matter.LevelChanged:
 		if held.level == nil || !(change.Level > 0 && change.Level <= 1) {
 			warn(ctx, event.Device, errNoSuchState)
@@ -229,12 +229,12 @@ func (s *Serving) handle(ctx context.Context, event matter.Event) {
 		held.mu.Unlock()
 
 		level := spec.ValueOf(toMatter(change.Level))
-		warn(ctx, event.Device, held.level.Set(levelcontroldef.Patch{CurrentLevel: &level}))
+		warn(ctx, event.Device, held.level.Set(ctx, levelcontroldef.Patch{CurrentLevel: &level}))
 	case matter.FanChanged:
-		warn(ctx, event.Device, held.fanned(change))
+		warn(ctx, event.Device, held.fanned(ctx, change))
 	case matter.TemperatureChanged, matter.HumidityChanged, matter.AirQualityChanged,
 		matter.FilterChanged, matter.HeaterChanged:
-		warn(ctx, event.Device, held.aired(change))
+		warn(ctx, event.Device, held.aired(ctx, change))
 	case matter.ReachabilityChanged:
 		held.reachable(ctx, !change.Unreachable)
 	case matter.ButtonPressed:
@@ -576,7 +576,7 @@ func (h *served) now() matter.Device {
 
 // fanned takes a fan's state as the source says it, and has the node's
 // server say it moved.
-func (h *served) fanned(change matter.FanChanged) error {
+func (h *served) fanned(ctx context.Context, change matter.FanChanged) error {
 	h.mu.Lock()
 
 	fan := h.device.FanControl
@@ -604,7 +604,7 @@ func (h *served) fanned(change matter.FanChanged) error {
 	h.mu.Unlock()
 
 	if moved != nil {
-		moved()
+		moved(ctx)
 	}
 
 	return nil
@@ -616,9 +616,14 @@ func (h *served) fanned(change matter.FanChanged) error {
 // mode or a speed.
 type fanOf struct{ of *served }
 
+// The library asks a state source whether it tells of its changes, and
+// takes one that does not answer as one that never does: a callback of
+// another shape builds, and the fan's changes are then told to no one.
+var _ contract.ChangeNotifier = fanOf{}
+
 // FanState is fancontroldef.StateSource's. A fan that is off is at no
 // speed, and one left to itself at none that is said: Matter's rules.
-func (f fanOf) FanState() fancontroldef.State {
+func (f fanOf) FanState(context.Context) fancontroldef.State {
 	fan := f.of.now().FanControl
 	percent, step, none := percentOf(fan.Speed), stepOf(fan.Speed, fan.Steps), uint8(0)
 
@@ -694,7 +699,7 @@ func (f fanOf) ApplyFanSettings(ctx context.Context, wrote fancontroldef.Patch) 
 
 // OnMatterValueChanged is how the node's server asks to be told that
 // the fan's state moved.
-func (f fanOf) OnMatterValueChanged(moved func()) (unsubscribe func()) {
+func (f fanOf) OnMatterValueChanged(moved func(context.Context)) (unsubscribe func()) {
 	f.of.mu.Lock()
 	f.of.moved = moved
 	f.of.mu.Unlock()
@@ -802,7 +807,7 @@ func (h *served) press(ctx context.Context, button int, position uint8) {
 		return
 	}
 
-	warn(ctx, h.device.ID, h.buttons[button].Host().SetCurrentPosition(position))
+	warn(ctx, h.device.ID, h.buttons[button].Host().SetCurrentPosition(ctx, position))
 }
 
 // crossing is a command's error as the status a controller is answered

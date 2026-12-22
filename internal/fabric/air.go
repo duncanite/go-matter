@@ -341,7 +341,7 @@ func (h *served) heatWritten(ctx context.Context, next thermostatdef.State, attr
 
 // aired takes what the source says of an air purifier beyond its fan,
 // and says it on the node. What the device cannot have is refused.
-func (h *served) aired(change matter.Change) error {
+func (h *served) aired(ctx context.Context, change matter.Change) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -355,11 +355,11 @@ func (h *served) aired(change matter.Change) error {
 
 		described.Temperature = &matter.Temperature{Celsius: change.Celsius}
 
-		if err := h.air.temperature.Set(temperatureOf(change.Celsius)); err != nil {
+		if err := h.air.temperature.Set(ctx, temperatureOf(change.Celsius)); err != nil {
 			return fmt.Errorf("saying its temperature: %w", err)
 		}
 
-		return h.roomed(change.Celsius)
+		return h.roomed(ctx, change.Celsius)
 	case matter.HumidityChanged:
 		if described.Humidity == nil || h.air.humidity == nil {
 			return errNoSuchState
@@ -367,22 +367,22 @@ func (h *served) aired(change matter.Change) error {
 
 		described.Humidity = &matter.Humidity{Percent: change.Percent}
 
-		if err := h.air.humidity.Set(humidityOf(change.Percent)); err != nil {
+		if err := h.air.humidity.Set(ctx, humidityOf(change.Percent)); err != nil {
 			return fmt.Errorf("saying its humidity: %w", err)
 		}
 	case matter.AirQualityChanged:
-		return h.sniffed(change)
+		return h.sniffed(ctx, change)
 	case matter.FilterChanged:
-		return h.filtered(change)
+		return h.filtered(ctx, change)
 	case matter.HeaterChanged:
-		return h.heated(change)
+		return h.heated(ctx, change)
 	}
 
 	return nil
 }
 
 // heated is aired for the heater. The lock is held.
-func (h *served) heated(change matter.HeaterChanged) error {
+func (h *served) heated(ctx context.Context, change matter.HeaterChanged) error {
 	if h.device.Heater == nil || h.air.thermostat == nil {
 		return errNoSuchState
 	}
@@ -393,7 +393,7 @@ func (h *served) heated(change matter.HeaterChanged) error {
 	heats.On, heats.Heating, heats.Target = change.On, change.Heating, change.Target
 	h.device.Heater = &heats
 
-	if err := h.air.thermostat.Set(heaterOf(&heats)); err != nil {
+	if err := h.air.thermostat.Set(ctx, heaterOf(&heats)); err != nil {
 		return fmt.Errorf("saying its heater: %w", err)
 	}
 
@@ -402,7 +402,7 @@ func (h *served) heated(change matter.HeaterChanged) error {
 
 // roomed says the device's temperature on its thermostat, when it has
 // one. The lock is held.
-func (h *served) roomed(celsius *float64) error {
+func (h *served) roomed(ctx context.Context, celsius *float64) error {
 	if h.air.thermostat == nil {
 		return nil
 	}
@@ -413,7 +413,7 @@ func (h *served) roomed(celsius *float64) error {
 		room.LocalTemperature = new(spec.ValueOf(hundredth(*celsius)))
 	}
 
-	if err := h.air.thermostat.Set(room); err != nil {
+	if err := h.air.thermostat.Set(ctx, room); err != nil {
 		return fmt.Errorf("saying its heater's temperature: %w", err)
 	}
 
@@ -421,7 +421,7 @@ func (h *served) roomed(celsius *float64) error {
 }
 
 // sniffed is aired for the quality of the air. The lock is held.
-func (h *served) sniffed(change matter.AirQualityChanged) error {
+func (h *served) sniffed(ctx context.Context, change matter.AirQualityChanged) error {
 	reads := h.device.AirQuality
 	if reads == nil || h.air.quality == nil ||
 		(change.PM25 != nil && reads.PM25 == nil) || (change.PM10 != nil && reads.PM10 == nil) {
@@ -431,14 +431,14 @@ func (h *served) sniffed(change matter.AirQualityChanged) error {
 	now := matter.AirQuality{Quality: change.Quality}
 	quality := qualityOf(change.Quality)
 
-	if err := h.air.quality.Set(airqualitydef.Patch{AirQuality: &quality}); err != nil {
+	if err := h.air.quality.Set(ctx, airqualitydef.Patch{AirQuality: &quality}); err != nil {
 		return fmt.Errorf("saying its air quality: %w", err)
 	}
 
 	if reads.PM25 != nil {
 		now.PM25 = &matter.Particulates{Micrograms: change.PM25}
 
-		if err := h.air.pm25.Set(fineOf(change.PM25)); err != nil {
+		if err := h.air.pm25.Set(ctx, fineOf(change.PM25)); err != nil {
 			return fmt.Errorf("saying its fine particulates: %w", err)
 		}
 	}
@@ -446,7 +446,7 @@ func (h *served) sniffed(change matter.AirQualityChanged) error {
 	if reads.PM10 != nil {
 		now.PM10 = &matter.Particulates{Micrograms: change.PM10}
 
-		if err := h.air.pm10.Set(coarseOf(change.PM10)); err != nil {
+		if err := h.air.pm10.Set(ctx, coarseOf(change.PM10)); err != nil {
 			return fmt.Errorf("saying its coarse particulates: %w", err)
 		}
 	}
@@ -457,7 +457,7 @@ func (h *served) sniffed(change matter.AirQualityChanged) error {
 }
 
 // filtered is aired for a filter. The lock is held.
-func (h *served) filtered(change matter.FilterChanged) error {
+func (h *served) filtered(ctx context.Context, change matter.FilterChanged) error {
 	if change.Filter < 0 || change.Filter >= len(h.device.Filters) ||
 		(change.Left == nil) != (h.device.Filters[change.Filter].Left == nil) {
 		return errNoSuchState
@@ -474,10 +474,10 @@ func (h *served) filtered(change matter.FilterChanged) error {
 
 	if filters[change.Filter].Kind == matter.HEPA {
 		indication := hepadef.ChangeIndicationEnum(due)
-		err = h.air.hepa.Set(hepadef.Patch{Condition: left, ChangeIndication: &indication})
+		err = h.air.hepa.Set(ctx, hepadef.Patch{Condition: left, ChangeIndication: &indication})
 	} else {
 		indication := acfdef.ChangeIndicationEnum(due)
-		err = h.air.carbon.Set(acfdef.Patch{Condition: left, ChangeIndication: &indication})
+		err = h.air.carbon.Set(ctx, acfdef.Patch{Condition: left, ChangeIndication: &indication})
 	}
 
 	if err != nil {
