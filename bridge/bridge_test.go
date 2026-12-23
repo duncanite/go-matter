@@ -1,6 +1,7 @@
 package bridge_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -98,7 +99,38 @@ func TestOpenKeepsItsDirectory(t *testing.T) {
 		t.Fatalf("a second bridge on the machine, invited: %v", err)
 	}
 
+	// What a bridge keeps is its owner's alone while it is open too: its
+	// state holds the keys it is known by.
+	held, err := os.ReadDir(dir)
+	if err != nil || len(held) < 2 {
+		t.Fatalf("what the bridge keeps: %v, %v", held, err)
+	}
+
+	for _, entry := range held {
+		kept, failed := entry.Info()
+		if failed != nil || (runtime.GOOS != "windows" && kept.Mode().Perm() != 0o600) {
+			t.Fatalf("%s: %v, %v", entry.Name(), kept, failed)
+		}
+	}
+
 	if err = errors.Join(first.Close(), second.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	// A bridge that did not start holds nothing: the next one opens.
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+
+	if _, err = bridge.Open(ended, bridge.Config{Name: "Test bridge", Dir: dir}, &home); err == nil {
+		t.Fatal("a bridge opened with a context that had ended")
+	}
+
+	after, err := bridge.Open(ctx, bridge.Config{Name: "Test bridge", Dir: dir}, &home)
+	if err != nil {
+		t.Fatalf("a bridge opened after one that did not start: %v", err)
+	}
+
+	if err = after.Close(); err != nil {
 		t.Fatal(err)
 	}
 

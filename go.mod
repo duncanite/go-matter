@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	go.farcloser.world/filesystem v0.0.0-20261221025635-c320308c7e17
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261219211101-e1e11aa9e593
+	modernc.org/sqlite v1.64.0
 	thingfabric.dev/go-fabric v0.44.0
 )
 
@@ -21,5 +22,4 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.64.0 // indirect
 )
