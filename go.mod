@@ -6,7 +6,7 @@ require (
 	go.farcloser.world/filesystem v0.0.0-20261223080325-26492b042f76
 	go.farcloser.world/xos v1.0.0-rc.1.0.20261219211101-e1e11aa9e593
 	modernc.org/sqlite v1.64.0
-	thingfabric.dev/go-fabric v0.44.0
+	thingfabric.dev/go-fabric v0.45.0
 )
 
 require (
