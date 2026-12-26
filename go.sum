@@ -18,8 +18,8 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 go.farcloser.world/filesystem v0.2.0 h1:c2fr+uOnbPn/F7VX/3KqY3oA02dSn7ji6Wo0BUZWISg=
 go.farcloser.world/filesystem v0.2.0/go.mod h1:15rVO8DumlyxFZ/Ui+QPokvfZYmRcFiI+zNyX6pvWwU=
-go.farcloser.world/xos v1.0.0-rc.2 h1:T7Aa15RDY/Xvq/EtShlsNXtr/8AuDCV4WvRSBJVvyMM=
-go.farcloser.world/xos v1.0.0-rc.2/go.mod h1:CH9tTFShDzeq7K91bYqsfW48+ntwInBbFcEJuBPWyBI=
+go.farcloser.world/xos v1.0.0-rc.3 h1:NnmWNPAs9+GB1fhTDlJ9JbMMoBW85e708jz0rRKmi7E=
+go.farcloser.world/xos v1.0.0-rc.3/go.mod h1:CH9tTFShDzeq7K91bYqsfW48+ntwInBbFcEJuBPWyBI=
 golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=
 golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=
 golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
