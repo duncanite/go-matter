@@ -298,7 +298,7 @@ func TestABridgeIsHeld(t *testing.T) {
 	if _, err = second.Pair(
 		ctx,
 		other,
-		controller.PairOptions{OnAttestationFailure: attestation.Accept()},
+		controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 	); err != nil {
 		t.Fatalf("a second administrator, with the code of the occasion: %v", err)
 	}

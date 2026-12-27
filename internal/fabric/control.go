@@ -266,7 +266,7 @@ func (c *Controller) Pair(ctx context.Context, code string) (*client.Node, error
 	case TrustDevelopment:
 		options.OnAttestationFailure = attestation.Policy{Decide: onlyForTests}
 	case TrustAnything:
-		options.OnAttestationFailure = attestation.Accept()
+		options.OnAttestationFailure = attestation.Policy{On: attestation.Accept}
 	}
 
 	paired, err := over.Pair(ctx, strings.TrimSpace(code), options)
