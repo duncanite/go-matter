@@ -68,7 +68,7 @@ func newAnnouncer(lent Lent) *announcer {
 // host name, the one name a host has. A service announced again as it
 // stands is not said again: a node publishes anew whenever a controller
 // goes, and DNS-SD has a record announced when it is new or has changed.
-func (a *announcer) Publish(ctx context.Context, service mdns.Service) error {
+func (a *announcer) Publish(ctx context.Context, service mdns.Service, _ mdns.BroadcastEvent) error {
 	named := [2]string{service.InstanceName, service.ServiceType}
 
 	a.mu.Lock()
