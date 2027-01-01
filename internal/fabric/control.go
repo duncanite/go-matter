@@ -188,7 +188,7 @@ func NewController(ctx context.Context, cfg controller.Config, trust Trust) (*Co
 // is the pairing that then passes over what the store refuses.
 func Trusted(trust Trust) (attestation.PAAStore, error) {
 	if trust == TrustCertified {
-		store, err := controller.ProductionTrust()
+		store, err := controller.ProductionTrust(controller.TrustOptions{})
 		if err != nil {
 			return nil, fmt.Errorf("reading the certified makers' roots: %w", err)
 		}
@@ -201,7 +201,7 @@ func Trusted(trust Trust) (attestation.PAAStore, error) {
 		return nil, fmt.Errorf("reading the certified makers' roots: %w", err)
 	}
 
-	store, err := attestation.Trust(attestation.Development, embedded, nil)
+	store, err := attestation.Trust(attestation.Development, embedded, nil, attestation.TrustOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("making the trust in the makers' and the test roots: %w", err)
 	}
@@ -269,7 +269,7 @@ func (c *Controller) Pair(ctx context.Context, code string) (*client.Node, error
 		options.OnAttestationFailure = attestation.Policy{On: attestation.Accept}
 	}
 
-	paired, err := over.Pair(ctx, strings.TrimSpace(code), options)
+	paired, err := over.Pair(ctx, controller.ByCode(strings.TrimSpace(code)), options)
 
 	switch {
 	case err == nil:
