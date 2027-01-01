@@ -1,12 +1,12 @@
 module github.com/duncanite/go-matter
 
-go 1.27.4
+go 1.27.5
 
 require (
 	go.farcloser.world/filesystem v0.2.0
 	go.farcloser.world/xos v1.0.0-rc.3
 	modernc.org/sqlite v1.64.0
-	thingfabric.dev/go-fabric v0.50.0
+	thingfabric.dev/go-fabric v0.51.0
 )
 
 require (
