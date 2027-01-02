@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	go.farcloser.world/filesystem v0.2.0
-	go.farcloser.world/xos v1.0.0-rc.3
+	go.farcloser.world/xos v1.0.0-rc.4
 	modernc.org/sqlite v1.64.0
 	thingfabric.dev/go-fabric v0.51.0
 )
